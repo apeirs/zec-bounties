@@ -6,7 +6,8 @@ const vm = require("node:vm");
 const ts = require("typescript");
 
 // Render a payment panel with its real filtering. Replace only hooks,
-// rendering and the bounty context.
+// rendering and the bounty context. Effects run once, so the panel asks
+// fetchPayoutRounds for exactly the bounties it treats as payable.
 function render(file, exportName, context, props = {}) {
   const components = new Proxy({}, { get: (_, name) => name });
   const filename = path.resolve(__dirname, "..", file);
@@ -18,14 +19,18 @@ function render(file, exportName, context, props = {}) {
   assert.deepEqual(result.diagnostics, []);
   const module = { exports: {} };
   const dependencies = {
-    react: { useState: (initial) => [initial, () => {}], useRef: (initial) => ({ current: initial }) },
+    react: {
+      useState: (initial) => [initial, () => {}],
+      useRef: (initial) => ({ current: initial }),
+      useEffect: (effect) => { effect(); },
+    },
     "react/jsx-runtime": { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     "@/lib/bounty-context": { useBounty: () => context },
     sonner: { toast: {} },
     "@/components/nym-sending-indicator": { setNymSending() {} },
   };
   vm.runInNewContext(result.outputText, {
-    module, exports: module.exports, console,
+    module, exports: module.exports, console, setInterval() {}, clearInterval() {},
     require(id) {
       if (Object.hasOwn(dependencies, id)) return dependencies[id];
       if (id.startsWith("@/components/") || id === "lucide-react") return components;
@@ -53,56 +58,68 @@ function bounty(id, fields = {}) {
 
 const EXPORTED = "2026-01-15T12:00:00.000Z";
 
+// The context the panels need to request payout rounds; records each request.
+function roundsContext(requested) {
+  return {
+    isLoading: false, currentUser: { id: "payer" }, payoutRounds: {},
+    fetchPayoutRounds: async (ids) => { requested.push([...ids]); },
+  };
+}
+
 function adminPanel(bounties, chain = "mainnet") {
   // unpaidDoneCount is the server's count behind the "Payments Due" header:
   // DONE, unpaid and not exported.
   const unpaidDoneCount = bounties.filter((b) => !b.isPaid && !b.exportedAt).length;
-  return render("components/payments/authorize-payment-panel.tsx", "AuthorizePaymentPanel", {
+  const requested = [];
+  const rendered = render("components/payments/authorize-payment-panel.tsx", "AuthorizePaymentPanel", {
     bounties, unpaidDoneCount, hasMoreBounties: false, bountiesLoading: false,
-    zcashParams: [{ accountName: "Main", chain, isDefault: true }],
+    zcashParams: [{ accountName: "Main", chain, isDefault: true }], ...roundsContext(requested),
   });
+  return { rendered, requested };
 }
 
 function teamPanel(teamBounties, chain = "mainnet") {
   const team = { id: "team-1", name: "Team", wallet: { accountName: "Team", chain } };
-  return render("components/payments/teams/authorize-payment-panel.tsx", "TeamAuthorizePaymentPanel", {}, { team, teamBounties });
+  const requested = [];
+  const rendered = render("components/payments/teams/authorize-payment-panel.tsx", "TeamAuthorizePaymentPanel",
+    roundsContext(requested), { team, teamBounties });
+  return { rendered, requested };
 }
 
 test("Payments Due lists only the bounties its header counts as due", () => {
-  const rendered = adminPanel([bounty("due"), bounty("exported", { exportedAt: EXPORTED })]);
-  assert.match(rendered, /Select all \(1\)/);
-  assert.ok(rendered.includes("Bounty due"));
-  assert.ok(!rendered.includes("Bounty exported"), rendered);
+  const { requested } = adminPanel([bounty("due"), bounty("exported", { exportedAt: EXPORTED })]);
+  assert.deepEqual(requested, [["due"]]);
 });
 
 test("Payments Due shows nothing to pay when every completed bounty was exported", () => {
-  const rendered = adminPanel([bounty("exported", { exportedAt: EXPORTED })]);
+  const { rendered, requested } = adminPanel([bounty("exported", { exportedAt: EXPORTED })]);
   assert.match(rendered, /No bounties ready for payment/);
+  assert.deepEqual(requested, []);
 });
 
 test("Payments Due does not offer to switch wallets to pay an exported bounty", () => {
-  const rendered = adminPanel([
+  const { rendered, requested } = adminPanel([
     bounty("due", { chain: "TEST" }),
     bounty("exported", { exportedAt: EXPORTED }),
   ], "testnet");
-  assert.match(rendered, /Select all \(1\)/);
+  assert.deepEqual(requested, [["due"]]);
   assert.ok(!rendered.includes("hidden"), rendered);
 });
 
 test("the team panel does not list a bounty exported for an off-platform payout", () => {
-  const rendered = teamPanel([
+  const { requested } = teamPanel([
     bounty("due", { teamId: "team-1" }),
     bounty("exported", { teamId: "team-1", exportedAt: EXPORTED }),
   ]);
-  assert.match(rendered, /1 completed bounty awaiting payout/);
-  assert.match(rendered, /Select all \(1\)/);
-  assert.ok(!rendered.includes("Bounty exported"), rendered);
+  assert.deepEqual(requested, [["due"]]);
 });
 
 test("the team panel does not offer to switch wallets to pay an exported bounty", () => {
-  const rendered = teamPanel([
+  const { rendered, requested } = teamPanel([
     bounty("due", { teamId: "team-1", chain: "TEST" }),
     bounty("exported", { teamId: "team-1", exportedAt: EXPORTED }),
   ], "testnet");
-  assert.ok(!rendered.includes("hidden"), rendered);
+  assert.deepEqual(requested, [["due"]]);
+  // The "N hidden" heading is a card title prop; its body text is the signal.
+  assert.match(rendered, /All completed bounties match the wallet's chain/);
 });

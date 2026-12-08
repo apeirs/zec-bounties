@@ -91,6 +91,14 @@ jobs:
         if: steps.changes.outputs.skip != 'true'
         run: node --test tests/external-link-policy.test.cjs
 
+      - name: Run payment export address test
+        if: steps.changes.outputs.skip != 'true'
+        run: node --test tests/payment-export-address.test.cjs
+
+      - name: Run exported-bounty payout panels test
+        if: steps.changes.outputs.skip != 'true'
+        run: node --test tests/payout-panels-exported.test.cjs
+
       - name: Type check
         if: steps.changes.outputs.skip != 'true'
         run: yarn tsc --noEmit

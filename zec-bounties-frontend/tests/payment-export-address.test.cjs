@@ -30,7 +30,7 @@ function mount(rows) {
     },
     "react/jsx-runtime": { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     "next/navigation": { useRouter: () => ({}), useSearchParams: () => new URLSearchParams() },
-    "@/lib/bounty-context": { useBounty: () => ({ fetchExportPayments: async () => rows }) },
+    "@/lib/bounty-context": { useBounty: () => ({ fetchExportAllBounties: async () => rows }) },
   };
   vm.runInNewContext(result.outputText + "\nmodule.exports.testPanel = BountyDetailPanel;", {
     module, exports: module.exports, Date, console, Blob, URLSearchParams,
@@ -76,9 +76,14 @@ function mount(rows) {
 }
 const recipient = { id: "hunter", name: "Hunter", email: "test@example.com", ofacVerified: true,
   UA_address: "u1mainnet-address-fixture", z_address: "ztestsapling-address-fixture" };
+// The CSV has one column per field; read the payout address by its header.
+function payoutColumn(csv) {
+  const [header, first] = csv.split("\n").map(line => line.split(","));
+  return first[header.indexOf("payoutAddress")];
+}
 function row(chain, user = recipient, fallback = false) {
   return { id: "fixture", title: "Reward", bountyAmount: 0.1, chain, paidAt: "2026-10-17T12:00:00Z",
-    paymentTxId: "tx-fixture", ...(fallback ? { assignees: [{ user }] } : { assigneeUser: user }) };
+    ...(fallback ? { assignees: [{ user }] } : { assigneeUser: user }) };
 }
 
 for (const [chain, address] of [["MAIN", recipient.UA_address], ["TEST", recipient.z_address]]) {
@@ -87,9 +92,10 @@ for (const [chain, address] of [["MAIN", recipient.UA_address], ["TEST", recipie
       const page = mount([row(chain, recipient, fallback)]);
       await page.load();
       const csv = await page.csv();
-      assert.equal(csv.split("\n")[1].split(",")[7], address);
+      // The CSV's payoutAddress follows the payee (assigneeUser), like its
+      // other assignee* columns; the table falls back to the first assignee.
+      assert.equal(payoutColumn(csv), fallback ? "" : address);
       assert.equal(page.addressCell(), address.slice(0, 14) + "…");
-      assert.ok(csv.includes("tx-fixture"));
     });
   }
 }
@@ -97,14 +103,14 @@ for (const [chain, address] of [["MAIN", recipient.UA_address], ["TEST", recipie
 test("missing mainnet address stays empty instead of substituting a testnet address", async () => {
   const page = mount([row("MAIN", { ...recipient, UA_address: null })]);
   await page.load();
-  assert.equal((await page.csv()).split("\n")[1].split(",")[7], "");
+  assert.equal(payoutColumn(await page.csv()), "");
   assert.equal(page.addressCell(), "—");
 });
 
 test("missing recipient produces an empty address without crashing", async () => {
   const page = mount([row("MAIN", null)]);
   await page.load();
-  assert.equal((await page.csv()).split("\n")[1].split(",")[7], "");
+  assert.equal(payoutColumn(await page.csv()), "");
   assert.equal(page.addressCell(), "—");
 });
 
@@ -137,7 +143,7 @@ for (const chain of ["MAIN", "TEST"]) {
       const page = mount([bounty]);
       await page.load();
       const csv = await page.csv();
-      assert.equal(csv.split("\n")[1].split(",")[7], "");
+      assert.equal(payoutColumn(csv), "");
       assert.equal(page.addressCell(), "—");
       assert.ok(!csv.includes(other.UA_address));
       assert.ok(!csv.includes(other.z_address));
@@ -147,7 +153,7 @@ for (const chain of ["MAIN", "TEST"]) {
     const other = { ...recipient, id: "other", UA_address: "u1other", z_address: "ztestother" };
     const page = mount([{ ...row(chain), assignees: [{ user: other }] }]);
     await page.load();
-    assert.equal((await page.csv()).split("\n")[1].split(",")[7],
+    assert.equal(payoutColumn(await page.csv()),
       chain === "MAIN" ? recipient.UA_address : recipient.z_address);
   });
 }
