@@ -137,9 +137,13 @@ function buildStaffView(
     mergeStaffRow(map, staffBountyRow(app.bounty, "applied", app.status));
   }
 
+  // A Done bounty pays only its `assignee` (the winner on a multi-assignee
+  // bounty). Other roster members still see it, but did not earn it.
+  const paidIds = new Set(assigned.map((bounty) => bounty.id));
   const open = [];
   const history = [];
   for (const row of map.values()) {
+    row.isPayee = paidIds.has(row.id);
     if (STAFF_OPEN_STATUSES.includes(row.status)) open.push(row);
     else history.push(row);
   }
@@ -165,14 +169,11 @@ function buildStaffView(
     DONE: 0,
     CANCELLED: 0,
   };
-  // A Done bounty pays only its `assignee` (the winner on a multi-assignee
-  // bounty). Other roster members still see it, but did not earn it.
-  const paidIds = new Set(assigned.map((bounty) => bounty.id));
   let zecEarned = 0;
   let zecCompleted = 0;
   for (const row of all) {
     if (statusCounts[row.status] != null) statusCounts[row.status] += 1;
-    if (row.status === "DONE" && paidIds.has(row.id)) {
+    if (row.status === "DONE" && row.isPayee) {
       const amt = Number(row.bountyAmount) || 0;
       zecCompleted += amt;
       if (row.isPaid || row.exportedAt) {

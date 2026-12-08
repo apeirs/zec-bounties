@@ -30,6 +30,8 @@ export type StaffBountyRow = {
   teamName: string | null;
   relations: StaffRelation[];
   applicationStatus: string | null;
+  // True when this user is the bounty's assignee, the one a Done bounty pays.
+  isPayee?: boolean;
 };
 
 export type StaffBountyView = {
@@ -84,7 +86,7 @@ function amount(row: StaffBountyRow) {
 }
 
 function isAssigned(row: StaffBountyRow) {
-  return row.relations.includes("assigned");
+  return row.isPayee ?? row.relations.includes("assigned");
 }
 
 function isEarned(row: StaffBountyRow) {

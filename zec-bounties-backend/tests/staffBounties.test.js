@@ -294,4 +294,10 @@ test("a co-assignee who did not win a bounty does not earn its reward", () => {
   // The bounty still shows in the runner-up's history and counts.
   assert.deepEqual(runnerUp.history.map((row) => row.id), ["solo", "contest"]);
   assert.equal(runnerUp.statusCounts.DONE, 2);
+  // Each row says whether this user is the one the bounty pays, so the UI
+  // does not style the runner-up's row as earned.
+  const isPayee = (view) =>
+    Object.fromEntries(view.history.map((row) => [row.id, row.isPayee]));
+  assert.deepEqual(isPayee(runnerUp), { solo: true, contest: false });
+  assert.deepEqual(isPayee(winner), { contest: true });
 });
