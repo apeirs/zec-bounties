@@ -258,3 +258,40 @@ test("an exported, not yet paid bounty counts as earned once exportedAt is selec
   assert.equal(view.history[0].exportedAt.toISOString(), "2026-10-11T23:07:00.000Z");
   assert.equal(view.zecEarned, 0.05);
 });
+
+test("a co-assignee who did not win a bounty does not earn its reward", () => {
+  // Marking a multi-assignee bounty Done sets `assignee` to the winner, who
+  // is the one paid. The other roster members stay on the bounty, so the
+  // staff view finds it for them only through the roster (viaJoin).
+  const contest = datedBounty("contest", "DONE", {
+    completedAt: new Date("2026-10-10T12:00:00Z"),
+    isPaid: true,
+    bountyAmount: 0.5,
+  });
+  const solo = datedBounty("solo", "DONE", {
+    completedAt: new Date("2026-10-11T12:00:00Z"),
+    isPaid: true,
+    bountyAmount: 0.1,
+  });
+  const ofUser = (assigned, viaJoin) =>
+    buildStaffView(
+      { id: "user", name: "sam", nickname: "sam" },
+      "MAIN",
+      [],
+      assigned,
+      viaJoin,
+      [],
+      { openOffset: 0, historyOffset: 0 },
+    );
+
+  const winner = ofUser([contest], [contest]);
+  assert.equal(winner.zecEarned, 0.5);
+  assert.equal(winner.zecCompleted, 0.5);
+
+  const runnerUp = ofUser([solo], [contest, solo]);
+  assert.equal(runnerUp.zecEarned, 0.1);
+  assert.equal(runnerUp.zecCompleted, 0.1);
+  // The bounty still shows in the runner-up's history and counts.
+  assert.deepEqual(runnerUp.history.map((row) => row.id), ["solo", "contest"]);
+  assert.equal(runnerUp.statusCounts.DONE, 2);
+});
