@@ -356,7 +356,7 @@ const FULL_EXPORT_COLUMNS: [string, (b: any) => unknown][] = [
   ["assigneeName", (b) => b.assigneeUser?.name],
   ["assigneeEmail", (b) => b.assigneeUser?.email],
   ["assigneeOfacVerified", (b) => b.assigneeUser?.ofacVerified],
-  ["payoutAddress", (b) => getPayoutAddress(b.chain, b.assigneeUser)],
+  ["payoutAddress", (b) => getPayoutAddress(b.chain, b.assigneeUser ?? b.assignees?.[0]?.user)],
   ["assigneesNames", (b) => names(b, "name")],
   ["assigneesEmails", (b) => names(b, "email")],
   ["discordThreadId", (b) => b.discordThreadId],

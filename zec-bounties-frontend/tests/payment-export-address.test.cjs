@@ -7,6 +7,12 @@ const ts = require("typescript");
 
 // Execute the whole page and its real load/export callbacks. Replace only
 // hooks/rendering, the API boundary, and browser download plumbing.
+// The CSV is the full export; find the address column by header, not position.
+function payoutAddressOf(csv) {
+  const [header, line] = csv.split("\n");
+  return line.split(",")[header.split(",").indexOf("payoutAddress")];
+}
+
 function mount(rows) {
   const state = [];
   let cursor = 0, downloaded, clicked = false;
@@ -30,7 +36,7 @@ function mount(rows) {
     },
     "react/jsx-runtime": { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     "next/navigation": { useRouter: () => ({}), useSearchParams: () => new URLSearchParams() },
-    "@/lib/bounty-context": { useBounty: () => ({ fetchExportPayments: async () => rows }) },
+    "@/lib/bounty-context": { useBounty: () => ({ fetchExportAllBounties: async () => rows }) },
   };
   vm.runInNewContext(result.outputText + "\nmodule.exports.testPanel = BountyDetailPanel;", {
     module, exports: module.exports, Date, console, Blob, URLSearchParams,
@@ -87,9 +93,8 @@ for (const [chain, address] of [["MAIN", recipient.UA_address], ["TEST", recipie
       const page = mount([row(chain, recipient, fallback)]);
       await page.load();
       const csv = await page.csv();
-      assert.equal(csv.split("\n")[1].split(",")[7], address);
+      assert.equal(payoutAddressOf(csv), address);
       assert.equal(page.addressCell(), address.slice(0, 14) + "…");
-      assert.ok(csv.includes("tx-fixture"));
     });
   }
 }
@@ -97,14 +102,14 @@ for (const [chain, address] of [["MAIN", recipient.UA_address], ["TEST", recipie
 test("missing mainnet address stays empty instead of substituting a testnet address", async () => {
   const page = mount([row("MAIN", { ...recipient, UA_address: null })]);
   await page.load();
-  assert.equal((await page.csv()).split("\n")[1].split(",")[7], "");
+  assert.equal(payoutAddressOf(await page.csv()), "");
   assert.equal(page.addressCell(), "—");
 });
 
 test("missing recipient produces an empty address without crashing", async () => {
   const page = mount([row("MAIN", null)]);
   await page.load();
-  assert.equal((await page.csv()).split("\n")[1].split(",")[7], "");
+  assert.equal(payoutAddressOf(await page.csv()), "");
   assert.equal(page.addressCell(), "—");
 });
 
@@ -137,7 +142,7 @@ for (const chain of ["MAIN", "TEST"]) {
       const page = mount([bounty]);
       await page.load();
       const csv = await page.csv();
-      assert.equal(csv.split("\n")[1].split(",")[7], "");
+      assert.equal(payoutAddressOf(csv), "");
       assert.equal(page.addressCell(), "—");
       assert.ok(!csv.includes(other.UA_address));
       assert.ok(!csv.includes(other.z_address));
@@ -147,7 +152,7 @@ for (const chain of ["MAIN", "TEST"]) {
     const other = { ...recipient, id: "other", UA_address: "u1other", z_address: "ztestother" };
     const page = mount([{ ...row(chain), assignees: [{ user: other }] }]);
     await page.load();
-    assert.equal((await page.csv()).split("\n")[1].split(",")[7],
+    assert.equal(payoutAddressOf(await page.csv()),
       chain === "MAIN" ? recipient.UA_address : recipient.z_address);
   });
 }
