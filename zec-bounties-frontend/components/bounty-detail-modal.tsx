@@ -45,6 +45,7 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { useBounty } from "@/lib/bounty-context";
 import { format } from "date-fns";
+import { toDateInputValue, parseDateInputValue } from "@/lib/utils";
 import Link from "next/link";
 import {
   bountyCreatorName,
@@ -291,7 +292,7 @@ export function BountyDetailModal({
     setBEditTitle(bounty.title);
     setBEditDescription(bounty.description);
     setBEditAmount(String(bounty.bountyAmount));
-    setBEditDate(format(new Date(bounty.timeToComplete), "yyyy-MM-dd"));
+    setBEditDate(toDateInputValue(new Date(bounty.timeToComplete)));
     setIsEditingBounty(true);
   };
 
@@ -319,7 +320,7 @@ export function BountyDetailModal({
       title: bEditTitle.trim(),
       description: bEditDescription.trim(),
       bountyAmount: amount,
-      timeToComplete: new Date(bEditDate),
+      timeToComplete: parseDateInputValue(bEditDate),
     };
     setBountyOverrides((prev) => ({ ...prev, ...next }));
     setIsEditingBounty(false);
@@ -329,7 +330,7 @@ export function BountyDetailModal({
         title: next.title,
         description: next.description,
         bountyAmount: next.bountyAmount,
-        timeToComplete: new Date(bEditDate),
+        timeToComplete: parseDateInputValue(bEditDate),
       });
       toast.success("Bounty updated");
     } catch (error) {

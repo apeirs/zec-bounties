@@ -9,6 +9,7 @@ import type { BountyFormData } from "@/lib/types";
 import { Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { IS_DEV } from "@/lib/configENV";
+import { toDateInputValue, parseDateInputValue } from "@/lib/utils";
 
 interface CreateBountyFormProps {
   onSuccess?: () => void;
@@ -127,7 +128,7 @@ export function TeamsNewBountyModal({
   const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData((prev) => ({
       ...prev,
-      timeToComplete: new Date(e.target.value),
+      timeToComplete: parseDateInputValue(e.target.value),
     }));
   };
 
@@ -271,11 +272,11 @@ export function TeamsNewBountyModal({
               <input
                 id="timeToComplete"
                 type="date"
-                min={new Date().toISOString().split("T")[0]}
+                min={toDateInputValue(new Date())}
                 value={
                   formData.timeToComplete instanceof Date &&
                   !isNaN(formData.timeToComplete.getTime())
-                    ? formData.timeToComplete.toISOString().split("T")[0]
+                    ? toDateInputValue(formData.timeToComplete)
                     : ""
                 }
                 onChange={handleDateChange}

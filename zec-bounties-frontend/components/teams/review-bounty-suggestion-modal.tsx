@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { toDateInputValue } from "@/lib/utils";
 
 interface ReviewBountySuggestionModalProps {
   bounty: Bounty | null;
@@ -46,7 +47,7 @@ export function ReviewBountySuggestionModal({
     setBountyAmount(String(bounty.bountyAmount));
     const dueDate = new Date(bounty.timeToComplete);
     setDeadline(
-      Number.isNaN(dueDate.getTime()) ? "" : dueDate.toISOString().slice(0, 10),
+      toDateInputValue(dueDate),
     );
     setDifficulty(bounty.difficulty ?? "EASY");
     setReason("");
